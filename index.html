@@ -1,0 +1,44 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IPO GMP Dashboard India</title>
+<style>
+:root{--bg:#fff;--fg:#14213d;--mute:#5d6678;--line:#d9dee8;--head:#eef1f7;--up:#0a7a43;--down:#c22f2f}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101728;--fg:#e8ecf5;--mute:#9aa4ba;--line:#2a3450;--head:#1a2338;--up:#4cc98a;--down:#ff7a7a}}
+:root[data-theme=dark]{--bg:#101728;--fg:#e8ecf5;--mute:#9aa4ba;--line:#2a3450;--head:#1a2338;--up:#4cc98a;--down:#ff7a7a}
+body{margin:0;padding:1rem;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+h1{margin:0 0 .2rem;font-size:1.6rem}small{display:block;color:var(--mute);font-size:.75rem}a{color:inherit}
+input,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:.45rem .7rem}
+button[aria-pressed=true]{background:var(--fg);color:var(--bg)}nav{display:flex;flex-wrap:wrap;gap:.4rem;margin:1rem 0}
+.wrap{overflow-x:auto;border:1px solid var(--line)}table{border-collapse:collapse;width:100%;min-width:900px}
+th,td{padding:.55rem .7rem;text-align:right;border-bottom:1px solid var(--line);vertical-align:top}th{background:var(--head)}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--bg)}th:first-child{background:var(--head)}
+.up{color:var(--up);font-weight:600}.down{color:var(--down);font-weight:600}.na{color:var(--mute)}
+td button{border:0;padding:0;text-align:left;font-weight:600;text-decoration:underline}
+</style></head><body>
+<h1>IPO GMP Dashboard India</h1><div id="stamp">Loading…</div>
+<small>GMP is unofficial and unregulated. SEBI cautions against relying on it. This is not investment advice.</small>
+<nav><input id="q" type="search" placeholder="Search IPO by name" aria-label="Search IPO by name"><span id="filters"></span><button id="ref">Refresh</button><button id="theme">Light / dark</button></nav>
+<div id="err" role="alert"></div><div class="wrap"><table><thead id="h"></thead><tbody id="b"></tbody></table></div><ul id="src"></ul>
+<script>
+let D,F="All",open=new Set();const $=i=>document.getElementById(i);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const when=t=>!t?"time not given":isNaN(Date.parse(t))||t.startsWith("start")?t:new Date(t).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"})+" IST";
+const val=g=>`<span class="${g>0?"up":g<0?"down":""}">${g<0?"−":g>0?"+":""}₹${Math.abs(g)}</span>`;
+function draw(){
+ const S=D.sources;$("stamp").textContent="Last successful update: "+(D.success?when(D.success):"none yet");
+ $("h").innerHTML="<tr><th>IPO name</th>"+S.map(s=>`<th><a href="${s.url}" target="_blank" rel="noopener">${s.name}</a></th>`).join("")+"<th>Last updated</th></tr>";
+ const q=$("q").value.toLowerCase();
+ $("b").innerHTML=D.ipos.filter(i=>(F=="All"||i.status==F)&&i.name.toLowerCase().includes(q)).map(i=>{
+  const cells=S.map(s=>{const c=i.gmp[s.id];return "<td>"+(c?val(c.gmp)+`<small>${s.name}<br>${esc(when(c.updated))}</small>`:'<span class="na">N/A</span>')+"</td>"}).join("");
+  const last=Object.values(i.gmp).map(c=>c.fetched).sort().pop();
+  let r=`<tr><td><button data-n="${esc(i.name)}">${esc(i.name)}</button><small>${esc(i.status||"Status unknown")} ${esc(i.open||"")}</small></td>${cells}<td>${last?when(last):"N/A"}</td></tr>`;
+  if(open.has(i.name))r+=`<tr><td colspan="8" style="text-align:left">${i.history.map(h=>`${S.find(s=>s.id==h[0]).name}: ${val(h[1])} (${esc(when(h[2]))})`).join("<br>")||"No history yet"}</td></tr>`;
+  return r}).join("")||'<tr><td colspan="8">No IPOs match. Clear the search or choose another filter.</td></tr>';
+ $("err").innerHTML=S.filter(s=>s.error).map(s=>`<p class="down">${s.name} could not be fetched: ${esc(s.error)}</p>`).join("");
+ $("src").innerHTML=S.map(s=>`<li>${s.name==="The IPO List"?'Data: <a href="https://theipolist.in/ipo-gmp">The IPO List (theipolist.in)</a>':s.name==="IPO Guru"?'IPO data by <a href="https://www.ipoguru.in/">IPO Guru</a>':s.name}: ${esc(s.disabled||s.error||(s.ok?"working":"not run yet"))}</li>`).join("");
+ $("filters").innerHTML=["All","Upcoming","Open","Closed","Listed"].map(f=>`<button data-f="${f}" aria-pressed="${f==F}">${f}</button>`).join(" ");
+}
+const load=()=>fetch("data.json?"+Date.now()).then(r=>r.json()).then(d=>{D=d;draw()}).catch(()=>$("stamp").textContent="Could not load data.json. Run fetch.py, then try Refresh.");
+document.onclick=e=>{const d=e.target.dataset;if(d.f){F=d.f;draw()}if(d.n){open.has(d.n)?open.delete(d.n):open.add(d.n);draw()}};
+$("q").oninput=()=>D&&draw();$("ref").onclick=load;
+$("theme").onclick=()=>{const r=document.documentElement;r.dataset.theme=(r.dataset.theme||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"))=="dark"?"light":"dark"};
+load();setInterval(load,300000);
+</script></body></html>
